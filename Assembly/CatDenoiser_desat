@@ -1,0 +1,62 @@
+.data
+PIXELS_AMOUNT:.word 239600
+PIXELS_LENGHT:.word 599
+PIXELS_WIDTH:.word 400
+KERNEL_SIZE:.word 9
+KERNEL_LENGHT:.word 3
+
+NONE_FILTER_MODE:.word 0
+MEAN_FILTER_MODE:.word 1
+MEDIAN_FILTER_MODE:.word 2
+
+#FILES
+ORIGINAL_PATH:.asciz "cat_noisy.gray"
+COPY_PATH:.asciz "catCopy.gray"
+
+COPY_BUFFER:
+
+
+.text
+
+GenerateImagePixels:
+
+#open original file
+li a7, 1024
+la a0, ORIGINAL_PATH
+li a1, 0
+ecall
+mv s6, a0
+#read original file
+li a7, 63
+mv a0, s6
+la a1, COPY_BUFFER
+add a1, a1, t0
+li a2, 239600 #number of bytes to read
+ecall
+#close original file
+li a7,57
+mv a0, s6
+ecall
+
+#open/creating copy file for writing
+li a7, 1024
+la a0, COPY_PATH
+li a1, 1
+ecall
+mv s6, a0
+#write on copy file
+li a7, 64
+mv a0,s6
+la, a1, COPY_BUFFER
+li a2, 239600 #number of bytes to write
+ecall
+#close copy file
+li a7, 57
+mv a0,s6
+ecall
+
+main:
+
+
+
+

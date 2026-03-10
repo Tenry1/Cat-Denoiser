@@ -1,0 +1,87 @@
+.globl main
+.data
+PIXELS_AMOUNT:.word 239600
+PIXELS_LENGHT:.word 599
+PIXELS_WIDTH:.word 400
+
+NONE_FILTER_MODE:.word 0
+MEAN_FILTER_MODE:.word 1
+MEDIAN_FILTER_MODE:.word 2
+
+ORIGINAL_PATH:.asciz "cat_noisy.gray"
+COPY_PATH:.asciz "catCopy.gray"
+MEAN_FILTER_PATH:.asciz "catMeanFilter.gray"
+MEDIAN_FILTER_PATH:.asciz "catMedianFilter.gray"
+
+
+ORIGINAL_BUFFER: .space 239600
+MODIFIED_PIXELS: .space 239600
+
+OpenFileRead:
+    addi sp, sp, -4             # Memory Allocation
+    sw s6, 0(sp)                # Store s6 in stack pointer
+
+    la t4, PIXELS_AMOUNT
+    lw t4, 0(t4)                # Load PIXELS_AMOUNT
+
+    li a7, 1024                 # System call for open file descriptor
+    la a0, ORIGINAL_PATH        # Load ORIGINAL_PATH
+    li a1, 0                    # Open file for reading
+    ecall                       # Open file
+
+    mv s6, a0                   # Save the file descriptor
+
+    li a7, 63                   # System call for reading file
+    mv a0, s6                   # File descriptor
+    la a1, ORIGINAL_BUFFER      # Address from ORIGINAL_BUFFER from which to read
+    mv a2, t4 			        # Hardcoded buffer lenght
+    ecall                       # Read file
+
+    li a7,57                    # System call for close file
+    mv a0, s6                   # File descriptor to close 
+    ecall                       # Close file
+
+    mv a0, a1                   # Moves ORIGINAL_BUFFER to return argument
+
+    lw s6, 0(sp)                # Load s6 out of stack pointer
+    addi sp, sp, 4	            # Frees the memory addressed
+
+    ret                         # Returns to sub-rutine
+
+OpenFileWrite:
+    addi sp, sp, -12                    # Memory Allocation
+    sw ra, 0(sp)                        # Store ra in stack pointer
+    sw s0, 4(sp)                        # Store a0 in stack pointer
+    sw s1, 8(sp)                       # Store a1 in stack pointer
+
+    la t2, PIXELS_AMOUNT
+    lw t2, 0(t2)                        # Loads the PIXELS_AMOUNT
+
+    li a7, 1024                         # System call for open file descriptor
+    add a0, s0, zero                           # Output file name (filtered directory)
+    li a1, 1                            # Open for writing
+    ecall                               # Open file
+    add s1, a0, zero                           # Save the file descriptor
+             
+    li a7, 64                           # System call for write to file
+    add a0, s1, zero                            # File descriptor
+    la a1, MODIFIED_PIXELS                       # 
+    mv a2, t2			# Number of bytes to write
+    ecall                               # Write to file
+
+    li a7, 57                           # System call for close file
+    add a0, zero, s1                           # File descriptor to close
+    ecall                               # Close file
+
+
+    lw s1, 8(sp)
+    lw s0, 4(sp)
+    lw ra, 0(sp)                        # Load ra out of satck pointer
+    addi sp, sp, 12                 # Frees 2 bytes from stack pointer
+
+    ret                                 # Returns to sub-rutine
+
+
+
+
+main:

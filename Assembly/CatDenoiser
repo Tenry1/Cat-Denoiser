@@ -1,0 +1,745 @@
+.globl main
+.data
+PIXELS_AMOUNT:.word 239600
+PIXELS_LENGHT:.word 599
+PIXELS_WIDTH:.word 400
+KERNEL_SIZE:.word 9
+KERNEL_LENGHT:.word 3
+
+NONE_FILTER_MODE:.word 0
+MEAN_FILTER_MODE:.word 1
+MEDIAN_FILTER_MODE:.word 2
+
+# FILES
+ORIGINAL_PATH:.asciz "cat_noisy.gray"
+COPY_PATH:.asciz "catCopy.gray"
+MEAN_FILTER_PATH:.asciz "catMeanFilter.gray"
+MEDIAN_FILTER_PATH:.asciz "catMedianFilter.gray"
+
+# MESSAGES
+ERROR_MESSAGE: .string "Ocurred an error!\n"
+CURRENT_PIXEL_MESSAGE: .string "Current Pixel: "
+NEW_LINE: .string "\n"
+MENU_OPTIONS: .string "Choose between the following options:\n[0]Copy File \n[1]Mean Filter \n[2]Median Filter \nInsert option: "
+
+# MEMORY SPACES
+ORIGINAL_BUFFER: .space 239600
+MODIFIED_PIXELS: .space 239600
+SORTED_KERNEL: .space 12
+Kernel: .space 10
+# Kernel Pixels 9 x 1 byte (9 bytes)
+# Valid Amount 1 bytes (1 byte)
+ 
+.text
+
+################################################################
+# Function:     main
+# Description:  Handles the creation of the images
+# Arguments:    
+#       a0 - None
+# Returns:
+#       a0 - NONE
+################################################################
+main:
+    jal UserInput                       # Calls the UserInput
+
+    lb t0, NONE_FILTER_MODE             # Load NONE_FILTER_MODE into t0
+    lb t1, MEAN_FILTER_MODE             # Load MEAN_FILTER_MODE into t1
+    lb t2, MEDIAN_FILTER_MODE           # Load MEDIAN_FILTER_MODE into t2
+
+    beq a0, t0, SetNoneFilter           # Verify if user input is equal to t0
+    beq a0, t1, SetMeanFilter           # Verify if user input is equal to t1
+    beq a0, t2, SetMedianFilter         # Verigy if user input is equal to t2
+
+    li a0, -3                           # Load Error Code (-3) to first argument of ErrorPrint
+
+    jal ErrorPrint                      # Calls ErrorPrint fuction
+
+SetNoneFilter:
+    la a0, ORIGINAL_PATH                # Loads to first argument of CreateImageFiltered the ORIGINAL_PATH
+    la a1, COPY_PATH                    # Loads to second argument of CreateImageFiltered the NONE_FILTER_PATH
+    lb a2, NONE_FILTER_MODE             # Loads to third argument of CreateImageFiltered the NONE_FILTER_MODE
+
+    j MainSkipFilters                   # Jumps to MainSkipFilters
+
+SetMeanFilter:
+    la a0, ORIGINAL_PATH                # Loads to first argument of CreateImageFiltered the ORIGINAL_PATH
+
+    la a1, MEAN_FILTER_PATH             # Loads to second argument of CreateImageFiltered the MEAN_FILTER_PATH
+    lb a2, MEAN_FILTER_MODE             # Loads to third argument of CreateImageFiltered the MEAN_FILTER_MODE
+
+    j MainSkipFilters                   # Jumps to MainSkipFilters
+    
+SetMedianFilter:
+    la a0, ORIGINAL_PATH                # Loads to first argument of CreateImageFiltered the ORIGINAL_PATH
+
+    la a1, MEDIAN_FILTER_PATH           # Loads to second argument of CreateImageFiltered the MEDIAN_FILTER_PATH
+    lb a2, MEDIAN_FILTER_MODE           # Loads to third argument of CreateImageFiltered the MEDIAN_FILTER_MODE
+
+MainSkipFilters:
+    jal CreateImageFiltered             # Calls CreateImageFiltered fuction
+
+    li a7, 10                           # Load to a7 the system call to exit with code (0)
+    ecall                               # Calls system call
+
+
+################################################################
+# Function:     CreateImageFiltered
+# Description:  Creates an image with the filtered pixels
+# Arguments:    
+#       a0 - original directory
+#       a1 - filtered directory
+#       a2 - filter mode
+# Returns:
+#       a0 - NONE
+################################################################
+CreateImageFiltered:
+    addi sp, sp, -12                    # Memory Allocation
+    sw ra, 0(sp)                        # Store ra in stack pointer
+    sw s0, 4(sp)                        # Store s0 in stack pointer
+    sw s1, 8(sp)                        # Store s1 in stack pointer
+
+    mv s0, a1                           # Moves a1 to s0
+
+    mv a1, a2                           # Moves a2 to second argument of generate filtered pixels
+    jal GenerateFilteredPixels          # Calls GenerateFilteredPixels Function  
+
+    la t0, MODIFIED_PIXELS              # Load address of MODIFIED_PIXELS to t0
+
+    lw t1, PIXELS_AMOUNT                # Load word of PIXELS_AMOUNT to t1
+
+    li a7, 1024                         # System call for open file descriptor
+    add a0, s0, zero                    # Output file name (filtered directory)
+    li a1, 1                            # Open for writing
+    ecall                               # Open file
+    add s1, a0, zero                    # Save the file descriptor
+
+    li a7, 64                           # System call for write to file
+    add a0, s1, zero                    # File descriptor
+    mv a1, t0                           # Moves to a1 the MODIFIED_PIXELS address
+    mv a2, t1			                # Number of bytes to write
+    ecall                               # Calls system call
+
+    li a7, 57                           # System call for close file
+    add a0, zero, s1                    # File descriptor to close
+    ecall                               # Close file
+
+    lw s1, 8(sp)                        # Load s1 out of stack pointer
+    lw s0, 4(sp)                        # Load s0 out of stack pointer
+    lw ra, 0(sp)                        # Load ra out of stack pointer
+    addi sp, sp, 12                     # Frees 12 bytes from stack pointer
+
+    ret                                 # Returns to sub-rutine
+
+
+################################################################
+# Function:     GenerateImagePixels
+# Description:  Generates the pixels of a given image directory
+# Arguments:    
+#       a0 - image directory
+# Returns:
+#       a0 - None
+################################################################
+GenerateImagePixels:
+    lw t4, PIXELS_AMOUNT        # Load word of PIXELS_AMOUNT to t4
+
+    li a7, 1024                 # System call for open file descriptor
+    la a0, ORIGINAL_PATH        # Load ORIGINAL_PATH
+    li a1, 0                    # Open file for reading
+    ecall                       # Open file
+
+    li t0, -1                   # Load to t0 the value -1
+
+    bne a0, t0, GIPSkipError1   # Veryfies if didnt occur an error
+
+    addi sp, sp, 32             # Frees 32 bytes from stack pointer
+
+    li a0, -1                   # Load Error Code (-1) to first argument of ErrorPrint
+
+    jal ErrorPrint              # Calls ErrorPrint fuction
+
+GIPSkipError1:
+    li a7, 63                   # System call for reading file
+    la a1, ORIGINAL_BUFFER      # Address from ORIGINAL_BUFFER from which to read
+    mv a2, t4 			        # Hardcoded buffer lenght
+    ecall                       # Read file
+
+    li t0, -1                   # Load to t0 the value -1
+
+    bne a0, t0, GIPSkipError2   # Veryfies if didn't occurred an error
+
+    li a0, -2                   # Load Error Code (-2) to first argument of ErrorPrint
+    
+    addi sp, sp, 32             # Frees 32 bytes allocated from stack pointer
+
+    jal ErrorPrint              # Call ErrorPrint fuction
+
+GIPSkipError2:
+    li a7,57                    # System call for close file
+    mv a0, s6                   # File descriptor to close 
+    ecall                       # Close file
+
+    ret                         # Returns to sub-rutine
+
+
+################################################################
+# Function:     GenerateFilteredPixels
+# Description:  Generates the image filtered pixels
+# Arguments:    
+#       a0 - original image directory
+#       a1 - filter mode
+# Returns:
+#       a0 - None
+################################################################
+GenerateFilteredPixels:
+    addi sp, sp, -32            # Memory Allocation
+    sw ra, 0(sp)                # Store ra in stack pointer
+    sw s0, 4(sp)                # Store s0 in stack pointer
+    sw s1, 8(sp)                # Store s1 in stack pointer
+    sw s2, 12(sp)               # Store s2 in stack pointer
+    sw s3, 16(sp)               # Store s3 in stack pointer
+    sw s4, 20(sp)               # Store s4 in stack pointer
+    sw s5, 24(sp)               # Store s5 in stack pointer
+    sw s6, 28(sp)               # Store s6 in stack pointer
+
+    mv s0, a1                   # Moves filter mode value to s0
+    
+    lw s1, NONE_FILTER_MODE     # Loads to s1 the value of NONE_FILTER_MODE
+    lw s2, MEAN_FILTER_MODE     # Loads to s2 the value of MEAN_FILTER_MODE
+    lw s3, MEDIAN_FILTER_MODE   # Loads to s3 the value of MEDIAN_FILTER_MODE
+    
+    li s4, 0                    # Loads the value 0 to s4 (counter)
+    lw s5, PIXELS_AMOUNT        # Loads word of PIXELS_AMOUNT to s5
+
+    jal GenerateImagePixels     # Calls the GenerateImagePixels fuction
+
+    la s6, MODIFIED_PIXELS      # Loads address from MODIFIED_PIXELS to s6
+
+    beq s0, s3, GFPLoop1        # Verifies if s0 is equal to MEDIAN_FILTER_MODE
+    beq s0, s2, GFPLoop1        # Verifies if s0 is equal to MEAN_FILTER_MODE
+
+    li t2, 0                    # Loads to t2 the value 0
+
+GFPLoop2:
+    bge t2, s5, GFPLoopEnd1     # Loop condition
+    
+    mv a0, t2                   # Moves t2 to a0
+    jal PrintCurrentPixel       # Calls PrintCurrentPixel fuction
+    
+    la a0, ORIGINAL_BUFFER      # Loads the addres of ORIGINAL_BUFFER into a0
+    add a0, a0, t2              # Goes to (t2) index of ORIGINAL_BUFFER
+
+    lbu t3, 0(a0)               # Loads to t3 the pixel in index of ORIGINAL_BUFFER
+    sb t3, 0(s6)                # Stores t3 in index of MODIFIED_PIXELS
+
+    addi s6, s6, 1              # Goes to next pixel of MODIFIED_PIXELS
+    addi t2, t2, 1              # Encrements loop counter
+
+    j GFPLoop2                  # Continues loop
+    
+GFPLoop1:
+    bge s4, s5, GFPLoopEnd1     # Check if the counter is greater or equal than the Amount of Pixels
+    
+    mv a0, s4                   # Moves s4 to first argument of PrintCurrentPixel
+    jal PrintCurrentPixel       # Calls PrintCurrentPixel fuction
+
+    la a0, ORIGINAL_BUFFER      # Loads the addres of ORIGINAL_BUFFER into first argument of GetKernel
+    mv a1, s4                   # Moves s4 (current pixel) to the second argument of GetKernel
+
+    jal GetKernel               # Gets the kernel of the current pixel
+
+    beq s0, s2, MeanFilter      # Check if in Mean Filter case
+    beq s0, s3, MedianFilter    # Check if in Median Filter case
+
+MeanFilter:
+    jal GetMeanPixel            # Calculates the Mean Pixel
+
+    j GFP2End                   # Passes the other filter
+
+MedianFilter:
+    jal GetMedianPixel          # Calculates the Median Pixel
+
+GFP2End:
+    add s6, s6, s4              # Goes to (s4) index of MODIFIED_PIXELS
+    sb a0, 0(s6)                # Stores to a0 the value in index of MODIFIED_PIXELS
+    sub s6, s6, s4              # Goes back to first pixel of MODIFIED_PIXELS
+
+    addi s4, s4, 1              # Increases the loop counter
+
+    j GFPLoop1                  # Continues the Loop
+
+GFPLoopEnd1:
+    lw s6, 28(sp)               # Loads s6 out of stack pointer
+    lw s5, 24(sp)               # Loads s5 out of stack pointer
+    lw s4, 20(sp)               # Loads s4 out of stack pointer
+    lw s3, 16(sp)               # Loads s3 out of stack pointer
+    lw s2, 12(sp)               # Loads s2 out of stack pointer
+    lw s1, 8(sp)                # Loads s1 out of stack pointer
+    lw s0, 4(sp)                # Loads s0 out of stack pointer
+    lw ra, 0(sp)                # Loads ra out of stack pointer
+    addi sp, sp, 32             # Frees 32 bytes allocated from stack pointer
+
+    ret                         # Returns to sub-rutine
+
+
+################################################################
+# Function:     GetMeanPixel
+# Description:  Calculates the mean pixel based on the kernel given
+# Arguments:    
+#       a0 - kernel
+# Returns:
+#       a0 - mean pixel
+################################################################
+GetMeanPixel:
+    addi sp, sp, -4             # Memory Allocation
+    sw ra, 0(sp)                # Store ra in stack pointer
+    
+    li t0, 0                    # Loads to t0 the value 0
+    li t1, 0                    # Loads to t1 the value 0
+
+    addi a0, a0, 9              # Goes to validAmount address in the kernel
+    lbu t2, 0(a0)               # Loads to t2 the amount of valid kernel pixels
+    addi a0, a0, -9             # Goes to start of kernel
+
+GetMeanLoop:
+    bge t1, t2, GetMeanEnd      # Loop condition
+    
+    lbu t3, 0(a0)               # Loads the valid pixel to t3
+    add t0, t0, t3              # Sums each valid pixel
+
+    addi a0, a0, 1              # Advances to next valid pixel
+    addi t1, t1, 1              # Encreases the counter
+    j GetMeanLoop               # Continues the loop
+
+GetMeanEnd:
+    divu t0, t0, t2             # Divides the sum of each valid pixel by the amount of valid pixels
+
+    mv a0, t0                   # Moves the average value to return argument
+
+    lw ra, 0(sp)                # Loads ra out of stack pointer
+    addi sp, sp, 4              # Frees 4 bytes allocated of stack pointer
+
+    ret                         # Returns to sub-rutine
+
+
+################################################################
+# Function:     GetMedianPixel
+# Description:  Calculates the median pixel based on the kernel given
+# Arguments:    
+#       a0 - kernel
+# Returns:
+#       a0 - median pixel
+################################################################
+GetMedianPixel:
+    addi sp, sp, -12            # Memory Allocation
+    sw ra, 0(sp)                # Store ra in stack pointer
+    sw s0, 4(sp)                # Store s0 in stack pointer
+    sw s1, 8(sp)                # Store s1 in stack pointer
+
+    addi a0, a0, 9              # Goes to validAmount address in the kernel
+    lbu s0, 0(a0)               # Loads to s0 the amount of valid kernel pixels
+    addi a0, a0, -9             # Goes to start of kernel
+
+    li a1, 0                    # Loads the value 0 to second argument of QuickSort
+    mv a2, s0                   # Moves s0 to third argument of QuickSort
+    addi a2, a2, -1             # Decreases by 1 the third argument of QuickSort
+
+    jal QuickSort               # Calls QuickSort fuction
+
+    li t0, 2                    # Loads value 2 to t0
+    divu s1, s0, t0             # Divides valid amount 
+    
+    andi t1, s0, 1              # Verifies if the number is even or odd
+
+    beqz t1, GetMedianElse      # Checks if in even case
+
+    add a0, a0, s1              # Goes to mid pixel
+    lbu t2, 0(a0)               # Loads the mid pixel
+
+    j GetMedianEnd              # Passes the else case  
+
+GetMedianElse:
+    add a0, a0, s1              # Goes to the right mid pixel
+    lbu t2, 0(a0)               # Loads to t2 the right mid pixel
+
+    addi a0, a0, -1             # Goes back one pixel
+    lbu t3, 0(a0)               # Loads to t3 the left mid pixel
+
+    add t2, t2, t3              # Sums both mid pixels
+
+    li t0, 2                    # Loads t0 with 2
+    divu t2, t2, t0             # Gets the average of both mid pixels
+
+GetMedianEnd:
+    mv a0, t2                   # Moves the median pixel to return argument
+
+    lw s1, 8(sp)                # Loads s1 out of stack pointer
+    lw s0, 4(sp)                # Loads s0 out of stack pointer
+    lw ra, 0(sp)                # Loads ra out of stack pointer
+    addi sp, sp, 12             # Frees 12 bytes allocated of stack pointer
+    
+    ret                         # Returns to sub-rutine
+
+
+################################################################
+# Function:     GetKernel
+# Description:  Gets the kernel for a specific pixel
+# Arguments:    
+#       a0 - original pixels
+#       a1 - specific pixel
+# Returns:
+#       a0 - kernel
+################################################################
+GetKernel:
+    addi sp, sp, -40                # Memory Allocation
+    sw ra, 0(sp)                    # Store ra in stack pointer
+    sw s0, 4(sp)                    # Store s0 in stack pointer
+    sw s1, 8(sp)                    # Store s1 in stack pointer
+    sw s2, 12(sp)                   # Store s2 in stack pointer
+    sw s3, 16(sp)                   # Store s3 in stack pointer
+    sw s4, 20(sp)                   # Store s4 in stack pointer
+    sw s5, 24(sp)                   # Store s5 in stack pointer
+    sw s6, 28(sp)                   # Store s6 in stack pointer
+    sw s7, 32(sp)                   # Store s7 in stack pointer
+    sw s8, 36(sp)                   # Store s8 in stack pointer
+
+    la s0, Kernel                   # Loads the kernel adress
+
+    li s1, 0                        # Loads the counter to 0
+    
+    lw s2, KERNEL_SIZE              # Loads the KERNEL_SIZE to s2
+    lw s3, KERNEL_LENGHT            # Loads the KERNEL_LENGHT to s3
+    lw s4, PIXELS_LENGHT            # Loads the PIXELS_LENGHT to s4
+
+    mv s6, a0                       # Moves the original pixels to s6
+    mv s7, a1                       # Moves the specific pixel to s7
+
+    li s8, 0                        # Load the value 0 to s8
+
+GetKernelLoop1:
+    bge s1, s2, GetKernelEndLoop1   # Loop Verification
+
+    remu t2, s1, s3                 # Get Kernel collum
+
+    addi s5, s7, -1                 # (px -1)
+    add s5, s5, t2                  # (px -1 + (i % KERNEL_LENGHT))
+    
+    mv a0, s7                       # Move px to first argument of CheckKernelPixel
+    li a1, -1                       # Load a1 with -1
+    mv a2, s1                       # Move index to third argument of CheckKernelPixel
+
+    divu t0, s1, s3                 # Division of counter by KERNEL_LENGHT
+
+    li t1, 0                        # Load value 0 to t1
+    beq t0, t1, VerifyFirstLine     # Check if in First line case
+
+    li t1, 1                        # Load value 1 to t1 
+    beq t0, t1, VerifySecondLine    # Check if in Second line case
+
+    li t1, 2                        # Load value 2 to t2
+    beq t0, t1, VerifyThirdLine     # Check if in Third line case
+
+    j GetKernelEndCases             # Goes to end if is not any of the other cases
+    
+VerifyFirstLine:
+    sub s5, s5, s4                  # (px -1 + (i % KERNEL_LENGHT) - PIXELS_LENGHT)
+    sub a1, a1, s4                  # (-1 - PIXELS_LENGHT) Second argument of CheckKernelPixel
+
+    j GetKernelPassCases            # Passes by all the other cases
+
+VerifySecondLine:   
+    j GetKernelPassCases            # Passes by all the other cases
+
+VerifyThirdLine:
+    add s5, s5, s4                  # (px -1 + (i % KERNEL_LENGHT) + PIXELS_LENGHT)
+    add a1, a1, s4                  # (-1 + PIXELS_LENGHT) Second argument of CheckKernelPixel
+
+GetKernelPassCases:
+    jal CheckKernelPixel            # Calls CheckKernelPixel
+
+GetKernelEndCases:
+    beqz a0, GetKernelElse1         # Verify if pixel is valid
+
+    add s6, s6, s5                  # Goes to pixel offset in original pixels
+    lbu t2, 0(s6)                   # Gets the byte of the original pixel in the pixel offset (s5)
+    sub s6, s6, s5                  # Goes back to first pixel in original pixels
+
+    add s0, s0, s8                  # Goes to index of kernel pixels
+    sb t2, 0(s0)                    # Stores the original pixel in kernel pixel
+    sub s0, s0, s8                  # Goes back to start of kernel
+
+    addi s8, s8, 1                  # Encreases the valid amount
+
+GetKernelElse1: 
+    addi s1, s1, 1                  # Increments s1 by 1
+
+    j GetKernelLoop1                # Continues the Loop 1
+
+GetKernelEndLoop1:
+    addi s0, s0, 9                  # Goes to Valid Amount Address
+    sb s8, 0(s0)                    # Stores the valid amount back to kernel
+    addi s0, s0, -9                 # Goes back to start of kernel
+
+    mv a0, s0                       # Moves the kernel to return argument
+
+    lw s8, 36(sp)                   # Loads s8 out of stack pointer
+    lw s7, 32(sp)                   # Loads s7 out of stack pointer
+    lw s6, 28(sp)                   # Loads s6 out of stack pointer
+    lw s5, 24(sp)                   # Loads s5 out of stack pointer
+    lw s4, 20(sp)                   # Loads s4 out of stack pointer
+    lw s3, 16(sp)                   # Loads s3 out of stack pointer
+    lw s2, 12(sp)                   # Loads s2 out of stack pointer
+    lw s1, 8(sp)                    # Loads s1 out of stack pointer
+    lw s0, 4(sp)                    # Loads s0 out of stack pointer
+    lw ra, 0(sp)                    # Loads ra out of stack pointer
+    addi sp, sp, 40                 # Frees 40 bytes allocated in stack pointer
+
+    ret                             # Returns to sub-rutine
+
+
+################################################################
+# Function:     CheckKernelPixel
+# Description:  Return 1 if the Kernel Pixel is normal, returns 0 if it doesnt
+# Arguments:    
+#       a0 - kernel pixel
+#       a1 - offset
+#       a2 - index
+# Returns:
+#       a0 - is valid
+################################################################
+CheckKernelPixel:
+    add t0, a0, a1                      # (px + offset)
+
+    lw t1, KERNEL_LENGHT                # Load KERNEL_LENGHT to t1
+    
+    remu t1, a2, t1                     # (index % KERNEL_LENGHT)
+
+    lw t2, PIXELS_AMOUNT                # Loads word of PIXELS_AMOUNT to t2
+    lw t3, PIXELS_LENGHT                # Loads word of PIXELS_LENGHT to t3
+
+    add t4, t0, t1                      # (px + offset + (index % KERNEL_LENGHT))
+
+    blt t4, zero, CheckKernelPixelIf    # Check if t4 is less than 0
+    bge t4, t2, CheckKernelPixelIf      # Check if t4 is greater or equal than t2
+
+    addi t0, t0, 1                      # (px + offset + 1)
+    divu t0, t0, t3                     # (px + offset + 1) / PIXELS_LENGHT
+    divu t4, t4, t3                     # (px + offset + (index % KERNEL_LENGHT)) / PIXELS_LENGHT
+
+    bne t0, t4, CheckKernelPixelIf      # Goes to CheckKernelPixelIf if t0 is not equal than t4
+
+    j CheckKernelPixelElse              # Passes the if case
+    
+CheckKernelPixelIf:
+    li a0, 0                            # Load return argument with value 0
+
+    ret                                 # Return to sub-rutine
+
+CheckKernelPixelElse:
+    li a0, 1                            # Load return argument with value 1
+
+    ret                                 # Returns to sub-rutine
+
+
+################################################################
+# Function:     QuickSort
+# Description:  Sorts the array with a quick sort algoritm
+# Arguments:    
+#       a0 - array to sort
+#       a1 - start index
+#       a2 - end index
+# Returns:
+#       None
+################################################################
+QuickSort:
+    addi sp, sp, -20                    # Memory Allocation
+    sw ra, 0(sp)                        # Store ra in stack pointer
+    sw s0, 4(sp)                        # Store s0 in stack pointer
+    sw s1, 8(sp)                        # Store s1 in stack pointer
+    sw s2, 12(sp)                       # Store s2 in stack pointer
+    sw s3, 16(sp)                       # Store s3 in stack pointer
+
+    mv s0, a0                           # Moves first argument of QuickSort to s0
+    mv s1, a1                           # Moves second argument of QuickSort to s1
+    mv s2, a2                           # Moves third argument of QuickSort to s2
+
+    blt s1, s2, QuickSortElse           # If Verification
+
+    j QuickSortEnd                      # Jumps to QuickSortEnd
+
+QuickSortElse:
+    jal Partition                       # Calls Partition fuction 
+
+    mv s3, a0                           # Moves the return of Partition to s3
+
+    mv a0, s0                           # Moves first argument of QuickSort to a0
+    mv a1, s1                           # Moves second argument of QuickSort to a1
+    addi s3, s3, -1                     # Change s3 to pivot index -1
+    mv a2, s3                           # Moves s3 to a2
+
+    jal QuickSort                       # Calls QuickSort recursively
+
+    mv a0, s0                           # Moves first argument of QuickSort to a0
+    addi s3, s3, 2                      # Changes s3 to pivot index + 1
+    mv a1, s3                           # Moves s3 to a1
+    mv a2, s2                           # Moves third argument of QuickSort to a2
+
+    jal QuickSort                       # Calls QuickSort recursively
+
+QuickSortEnd:
+    lw s3, 16(sp)                       # Loads s3 out of stack pointer
+    lw s2, 12(sp)                       # Loads s2 out of stack pointer
+    lw s1, 8(sp)                        # Loads s1 out of stack pointer
+    lw s0, 4(sp)                        # Loads s0 out of stack pointer
+    lw ra, 0(sp)                        # Loads ra out of stack pointer
+    addi sp, sp, 20                     # Frees 20 bytes allocated in stack pointer
+
+    ret                                 # Returns to sub-rutine
+
+
+################################################################
+# Function:     Partition
+# Description:  Sorts the partition
+# Arguments:    
+#       a0 - array to sort
+#       a1 - start index
+#       a2 - end index
+# Returns:
+#       a0 - pivot index
+################################################################
+Partition:
+    addi sp, sp, -16                # Memory Allocation
+    sw s0, 0(sp)                    # Store ra in stack pointer    
+    sw s1, 4(sp)                    # Store s1 in stack pointer
+    sw s2, 8(sp)                    # Store s2 in stack pointer
+    sw s3, 12(sp)                   # Store s3 in stack pointer
+
+    mv s0, a0                       # Moves first argument of Partition to s0
+    mv s1, a1                       # Moves second argument of Partition to s1
+    mv s2, a2                       # Moves third argument of Partition to s2
+
+    add s0, s0, s2                  # Goes to (s2) index of array to sort
+    lbu s3, 0(s0)                   # Loads the pivot value into s3
+    sub s0, s0, s2                  # Goes back to first index of array to sort
+
+    mv a0, s1                       # Moves to a0 the first index of the array
+    addi a0, a0, -1                 # Decreases a0 by 1
+    
+    mv t1, s1                       # Moves to t1 the first index of the array
+
+    addi t2, s2, -1                 # Stores in t2 the end index -1
+
+PartitionLoop:
+    blt t2, t1, PartitionLoopEnd    # Loop Verification
+
+    add s0, s0, t1                  # Goes to (t1) index of array to sort
+    lbu t3, 0(s0)                   # Loads the value in index of array to sort into t3 
+    sub s0, s0, t1                  # Goes back to first index of array to sort
+
+    bge t3, s3, PartitionElse       # If Verification
+    
+    addi a0, a0, 1                  # Increases a0 by 1
+    
+    add s0, s0, a0                  # Goes to (a0) index of array to sort 
+    lbu t4, 0(s0)                   # Loads the value in index of array to sort into t4
+    sb t3, 0(s0)                    # Stores t3 into index of array to sort
+    sub s0, s0, a0                  # Goes back to first index of array to sort
+
+    add s0, s0, t1                  # Goes to (t1) index of array to sort
+    sb t4, 0(s0)                    # Stores t4 value in index of array to sort
+    sub s0, s0, t1                  # Goes back to first index of array to sort
+
+PartitionElse:
+    addi t1, t1, 1                  # Increments t1 by 1
+    j PartitionLoop                 # Continues the loop
+
+PartitionLoopEnd:
+    addi a0, a0, 1                  # Increases a0 by 1
+
+    add s0, s0, s2                  # Goes to (s2) index of array to sort
+    lbu t3, 0(s0)                   # Load the value in index of array to sort into t3
+    sub s0, s0, s2                  # Goes back to initial index of array
+
+    add s0, s0, a0                  # Goes to (a0) index of array to sort
+    lbu t4, 0(s0)                   # Loads the value in index of array to sort into t4
+    sb t3, 0(s0)                    # Stores t3 in index of array to sort
+    sub s0, s0, a0                  # Goes back to initial index of array
+
+    add s0, s0, s2                  # Goes (s2) index of array to sort
+    sb t4, 0(s0)                    # Stores t4 in index of array to stor
+    sub s0, s0, s2                  # Goes back to initial index array
+
+    lw s3, 12(sp)                   # Loads s3 out of stack pointer
+    lw s2, 8(sp)                    # Loads s2 out of stack pointer
+    lw s1, 4(sp)                    # Loads s1 out of stack pointer
+    lw s0, 0(sp)                    # Loads s0 out of stack pointer
+    addi sp, sp, 16                 # Frees 16 bytes allocated in stack pointer
+
+    ret                             # Returns to sub-rutine
+ 
+
+################################################################
+# Function:     ErrorPrint
+# Description:  Prints an error message if occurs an error
+# Arguments:    
+#       a0 - Error code
+# Returns:
+#       a0 - None
+################################################################
+ErrorPrint:
+    addi sp, sp, -4                 # Memory Allocation
+    sw a0, 0(sp)                    # Stores a0 in stack pointer
+
+    li a7, 4                        # System call to print a string
+    la a0, ERROR_MESSAGE            # Loads the address of ERROR_MESSAGE
+    ecall                           # Calls system call
+
+    lw a0, 0(sp)                    # Loads a0 out of stack pointer
+    addi sp, sp, 4                  # Frees 4 bytes allocated in stack pointer
+
+    li a7, 93                       # System call to exit with an error code
+    ecall                           # Calls system call
+
+
+################################################################
+# Function:     UserInput
+# Description:  Program interface to choose the filter mode
+# Arguments:    
+#       a0 - None
+# Returns:
+#       a0 - Input value
+################################################################
+UserInput:
+    la a0, MENU_OPTIONS             # Loads the address of MENU_OPTIONS
+    li a7, 4                        # System call to print a string
+    ecall                           # Calls system call
+
+    li a7, 5                        # System call to read an input
+    ecall                           # Calls system call
+    ret                             # Returns to sub-rutine
+
+
+################################################################
+# Function:     PrintCurrentPixel
+# Description:  Prints a message with the current pixel being created
+# Arguments:    
+#       a0 - Current pixel
+# Returns:
+#       a0 - None
+################################################################
+PrintCurrentPixel:
+    mv t0, a0                       # Moves to t0 the first argument 
+
+    la a0, CURRENT_PIXEL_MESSAGE    # Loads to a0 the CURRENT_PIXEL_MESSAGE
+    li a7, 4                        # System call to print a string
+    ecall                           # Calls system call
+    
+    mv a0, t0                       # Moves to a0 the current pixel
+    li a7, 1                        # System call to print an integer 
+    ecall                           # Calls system call
+    
+    la a0, NEW_LINE                 # Loads the address of NEW_LINE
+    li a7, 4                        # System call to print a string
+    ecall                           # Calls system call
+    
+    ret                             # Return to sub-rutine

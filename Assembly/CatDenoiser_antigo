@@ -1,0 +1,687 @@
+.globl main
+.data
+PIXELS_AMOUNT:.word 239600
+PIXELS_LENGHT:.word 599
+PIXELS_WIDTH:.word 400
+KERNEL_SIZE:.word 9
+KERNEL_LENGHT:.word 3
+
+NONE_FILTER_MODE:.word 0
+MEAN_FILTER_MODE:.word 1
+MEDIAN_FILTER_MODE:.word 2
+
+#FILES
+ORIGINAL_PATH:.asciz "cat_noisy.gray"
+COPY_PATH:.asciz "catCopy.gray"
+MEAN_FILTER_PATH:.asciz "catMeanFilter.gray"
+MEDIAN_FILTER_PATH:.asciz "catMedianFilter.gray"
+
+TEST: .asciz "Teste"
+
+ORIGINAL_BUFFER: .space 239600
+MODIFIED_PIXELS: .space 239600
+
+Kernel: .space 32
+# Kernel Pixels 9 x 1 byte (9 bytes)
+# Valid 9 x 1 byte (9 bytes)
+# Valid kernel Pixels 9 * 1 byte ( 9 bytes)
+# Valid Amount 4 bytes (1 word)
+ 
+.text
+
+################################################################
+# Function:     CreateImageFiltered
+# Description:  Creates an image with the filtered pixels
+# Arguments:    
+#       a0 - original directory
+#       a1 - filtered directory
+#       a2 - filter mode
+# Returns:
+#       a0 - NONE
+################################################################
+CreateImageFiltered:
+    addi sp, sp, -12                    # Memory Allocation
+    sw ra, 0(sp)                        # Store ra in stack pointer
+    sw s0, 4(sp)                        # Store a0 in stack pointer
+    sw s1, 8(sp)                       # Store a1 in stack pointer
+
+    add s0, a1, zero
+
+    add a1, a2, zero                           # Moves a2 to second argument of generate filtered pixels
+    jal GenerateFilteredPixels          # Calls GenerateFilteredPixels Function
+
+
+    #la t4, a0                          # Moves the return of the previous function in to t4
+
+    la t2, PIXELS_AMOUNT
+    lw t2, 0(t2)                        # Loads the PIXELS_AMOUNT
+
+    li a7, 1024                         # System call for open file descriptor
+    add a0, s0, zero                           # Output file name (filtered directory)
+    li a1, 1                            # Open for writing
+    ecall                               # Open file
+    add s1, a0, zero                           # Save the file descriptor
+             
+    li a7, 64                           # System call for write to file
+    add a0, s1, zero                            # File descriptor
+    la a1, MODIFIED_PIXELS                       # 
+    mv a2, t2			# Number of bytes to write
+    ecall                               # Write to file
+
+    li a7, 57                           # System call for close file
+    add a0, zero, s1                           # File descriptor to close
+    ecall                               # Close file
+
+
+    lw s1, 8(sp)
+    lw s0, 4(sp)
+    lw ra, 0(sp)                        # Load ra out of satck pointer
+    addi sp, sp, 12                 # Frees 2 bytes from stack pointer
+
+    ret                                 # Returns to sub-rutine
+
+
+################################################################
+# Function:     GenerateImagePixels
+# Description:  Generates the pixels of a given image directory
+# Arguments:    
+#       a0 - image directory
+# Returns:
+#       a0 - array with image pixels
+################################################################
+GenerateImagePixels:
+    addi sp, sp, -4             # Memory Allocation
+    sw s6, 0(sp)                # Store s6 in stack pointer
+
+    la t4, PIXELS_AMOUNT
+    lw t4, 0(t4)                   # Load PIXELS_AMOUNT
+
+    li a7, 1024                 # System call for open file descriptor
+    la a0, ORIGINAL_PATH        # Load ORIGINAL_PATH
+    li a1, 0                    # Open file for reading
+    ecall                       # Open file
+
+    mv s6, a0                   # Save the file descriptor
+
+    li a7, 63                   # System call for reading file
+    mv a0, s6                   # File descriptor
+    la a1, ORIGINAL_BUFFER      # Address from ORIGINAL_BUFFER from which to read
+    mv a2, t4 			        # Hardcoded buffer lenght
+    ecall                       # Read file
+
+    li a7,57                    # System call for close file
+    mv a0, s6                   # File descriptor to close 
+    ecall                       # Close file
+
+    mv a0, a1                   # Moves ORIGINAL_BUFFER to return argument
+
+    lw s6, 0(sp)                # Load s6 out of stack pointer
+    addi sp, sp, 4	            # Frees the memory addressed
+
+    ret                         # Returns to sub-rutine
+
+
+################################################################
+# Function:     GenerateFilteredPixels
+# Description:  Generates the image filtered pixels
+# Arguments:    
+#       a0 - original image directory
+#       a1 - filter mode
+# Returns:
+#       a0 - array with filtered pixels
+################################################################
+GenerateFilteredPixels:
+    addi sp, sp, -36            # Memory Allocation
+    sw ra, 0(sp)                # Store ra in stack pointer
+    sw s0, 4(sp)                # Store s0 in stack pointer
+    sw s1, 8(sp)                # Store s1 in stack pointer
+    sw s2, 12(sp)               # Store s2 in stack pointer
+    sw s3, 16(sp)               # Store s3 in stack pointer
+    sw s4, 20(sp)               # Store s4 in stack pointer
+    sw s5, 24(sp)               # Store s5 in stack pointer
+    sw s6, 28(sp)               # Store s6 in stack pointer
+    sw s7, 32(sp)
+
+    mv s0, a1                   # Moves filter mode value to s0
+    
+    la s1, NONE_FILTER_MODE
+    lw s1, 0(s1)     # Loads to s1 the value of NONE_FILTER_MODE
+    
+    la s2, MEAN_FILTER_MODE     # Loads to s2 the value of MEAN_FILTER_MODE
+    lw s2, 0(s2)
+    
+    la s3, MEDIAN_FILTER_MODE
+    lw s3, 0(s3)   # Loads to s3 the value of MEDIAN_FILTER_MODE
+    
+    li s4, 0                    # Loads the value 0 to s4 (counter)
+    la s5, PIXELS_AMOUNT
+    lw s5, 0(s5)                   # Loads to s5 the PIXELS_AMOUNT
+
+    la s6, MODIFIED_PIXELS
+    li s7, 0
+
+    jal GenerateImagePixels     # Calls the GenerateImagePixels fuction
+
+GFPLoop2:
+    bge s7, s5, GFPLoopEnd2
+
+    lbu t0, 0(a0)
+    sb t0, 0(s6)
+
+    addi a0, a0, 1
+    addi s6, s6, 1
+    addi s7, s7, 1
+
+    j GFPLoop2
+
+GFPLoopEnd2:
+    sub s6, s6, s5
+
+    beq s0, s3, GFPLoop         # Verifies if s0 is equal to MEDIAN_FILTER_MODE
+    beq s0, s2, GFPLoop         # Verifies if s0 is equal to MEAN_FILTER_MODE
+    beq s0, s1, GFP1End          # Verifies if s0 is equal to NONE_FILTER_MODE
+
+    # erro                      #
+
+    j GFP1End                    # Jumps to GFP1End
+    
+
+GFPLoop:
+    bge s4, s5, GFP1End         # Check if the counter is greater or equal than the Amount of Pixels
+
+    mv a1, s4                   # Moves s4 (current pixel) to the second argument of GetKernel
+
+    jal GetKernel               # Gets the krnel of the current pixel
+
+    beq s0, s2, MeanFilter      # Check if in Mean Filter case
+    beq s0, s3, MedianFilter    # Check if in Median Filter case
+
+MeanFilter:
+    jal GetMeanPixel            # Calculates the Mean Pixel
+
+    j GFP2End                   # Passes the other filter
+
+MedianFilter:
+    jal GetMedianPixel          # Calculates the Median Pixel
+
+GFP2End:
+    mv a0, s6                # Stores the filtered pixel on MODIFIED_PIXELS
+
+    addi s6, s6, 1              # Advances the MODIFIED_PIXELS pixel
+    addi s4, s4, 1              # Increases the loop counter
+
+    j GFPLoop                   # Continues the Loop
+
+GFP1End:
+    sub s6, s6, s5              # Goes all the way back to first pixel
+    mv a0, s6                   # Moves the address of MODIFIED_PIXELS to return argument
+
+    lw s7, 32(sp)
+    lw s6, 28(sp)               # Loads s6 out of stack pointer
+    lw s5, 24(sp)               # Loads s5 out of stack pointer
+    lw s4, 20(sp)               # Loads s4 out of stack pointer
+    lw s3, 16(sp)               # Loads s3 out of stack pointer
+    lw s2, 12(sp)               # Loads s2 out of stack pointer
+    lw s1, 8(sp)                # Loads s1 out of stack pointer
+    lw s0, 4(sp)                # Loads s0 out of stack pointer
+    lw ra, 0(sp)                # Loads ra out of stack pointer
+    addi sp, sp, 36             # Frees 32 bytes allocated from stack pointer
+
+    ret                         # Returns to sub-rutine
+
+
+################################################################
+# Function:     GetMeanPixel
+# Description:  Calculates the mean pixel based on the kernel given
+# Arguments:    
+#       a0 - kernel
+# Returns:
+#       a0 - mean pixel
+################################################################
+GetMeanPixel:
+    addi sp, sp, -4             # Memory Allocation
+    sw ra, 0(sp)                # Store ra in stack pointer
+    
+    li t0, 0                    # Loads to t0 the value 0
+    li t1, 0                    # Loads to t1 the value 0
+    lw t2, 30(a0)               # Loads to t2 the amount of valid kernel pixels
+    addi a0, a0, 18             # Offset a0 by 18 bytes to first valid kernel pixels
+
+GetMeanLoop:
+    bge t1, t2, GetMeanEnd      # Loop condition
+    
+    lbu t3, 0(a0)               # Loads the valid pixel to t3
+    add t0, t0, t3              # Sums each valid pixel
+
+    addi a0, a0, 1              # Advances to next valid pixel
+    addi t1, t1, 1              # Encreases the counter
+    j GetMeanLoop               # Continues the loop
+
+GetMeanEnd:
+    divu t0, t0, t2              # Divides the sum of each valid pixel by the amount of valid pixels
+
+    mv a0, t0                   # Moves the average value to return argument
+
+    lw ra, 0(sp)                # Loads ra out of stack pointer
+    addi sp, sp, 4              # Frees 4 bytes allocated of stack pointer
+
+    ret                         # Returns to sub-rutine
+
+
+################################################################
+# Function:     GetMedianPixel
+# Description:  Calculates the median pixel based on the kernel given
+# Arguments:    
+#       a0 - kernel
+# Returns:
+#       a0 - median pixel
+################################################################
+GetMedianPixel:
+    addi sp, sp, -12            # Memory Allocation
+    sw ra, 0(sp)                # Store ra in stack pointer
+    sw s0, 4(sp)                # Store s0 in stack pointer
+    sw s1, 8(sp)                # Store s1 in stack pointer
+
+    lw s0, 28(a0)               # Loads to s0 the amount of valid kernel pixels
+
+    jal SortKernel              # Calls SortKernel fuction
+
+    li t0, 2                    # Loads value 2 to t0
+    divu s1, s0, t0             # Divides valid amount 
+    
+    andi t1, s0, 1              # Verifies if the number is even or odd
+
+    beqz t1, GetMedianElse      # Checks if in even case
+
+    add a0, a0, s1              # Goes to mid pixel
+    lbu t2, 0(a0)               # Loads the mid pixel
+
+    j GetMedianEnd              # Passes the else case  
+
+GetMedianElse:
+    add a0, a0, s1              # Goes to the right mid pixel
+    lbu t2, 0(a0)               # Loads to t2 the right mid pixel
+
+    addi a0, a0, -1             # Goes back one pixel
+    lbu t3, 0(a0)               # Loads to t3 the left mid pixel
+
+    add t2, t2, t3              # Sums both mid pixels
+
+    li t0, 2                    # Loads t0 with 2
+    divu t2, t2, t0             # Gets the average of both mid pixels
+
+GetMedianEnd:
+    mv a0, t2                   # Moves the median pixel to return argument
+
+    lw s1, 8(sp)                # Loads s1 out of stack pointer
+    lw s0, 4(sp)                # Loads s0 out of stack pointer
+    lw ra, 0(sp)                # Loads ra out of stack pointer
+    addi sp, sp, 12             # Frees 12 bytes allocated of stack pointer
+    
+    ret                         # Returns to sub-rutine
+
+
+################################################################
+# Function:     GetKernel
+# Description:  Gets the kernel for a specific pixel
+# Arguments:    
+#       a0 - original pixels
+#       a1 - specific pixel
+# Returns:
+#       a0 - pixel kernel
+################################################################
+GetKernel:
+    addi sp, sp, -36                # Memory Allocation
+    sw ra, 0(sp)                    # Store ra in stack pointer
+    sw s0, 4(sp)                    # Store s0 in stack pointer
+    sw s1, 8(sp)                    # Store s1 in stack pointer
+    sw s2, 12(sp)                   # Store s2 in stack pointer
+    sw s3, 16(sp)                   # Store s3 in stack pointer
+    sw s4, 20(sp)                   # Store s4 in stack pointer
+    sw s5, 24(sp)                   # Store s5 in stack pointer
+    sw s6, 28(sp)                   # Store s6 in stack pointer
+    sw s7, 32(sp)                   # Store s7 in stack pointer
+
+    la s0, Kernel                   # Loads the kernel adress
+
+    li s1, 0                        # Loads the counter to 0
+    
+    la s2, KERNEL_SIZE 
+    lw s2, 0(s2)              # Loads the KERNEL_SIZE
+
+    la s3, KERNEL_LENGHT            # Loads the KERNEL_LENGHT
+    lw s3, 0(s3)
+
+    la s4, PIXELS_LENGHT            # Loads the PIXELS_LENGHT
+    lw s4, 0(s4)
+
+    mv s6, a0                       # Moves the original pixels to s6
+    mv s7, a1                       # Moves the specific pixel to s7
+
+    addi s0, s0, 30                 # Goes to Valid Amount Address
+    li t2, 0
+    sw t2, 0(s0)                    # Stores the valid amount back to kernel
+    addi s0, s0, -30    
+
+GetKernelLoop1:
+    bge s1, s2, GetKernelEndLoop1   # Loop Verification
+
+    remu t2, s1, s3                 # Get Kernel collum
+
+    addi s5, s7, -1                 # (px -1)
+    add s5, s5, t2                  # (px -1 + (i % KERNEL_LENGHT))
+    
+    mv a0, s7                       # Move px to first argument of CheckKernelPixel
+    li a1, -1                       # Load a1 with -1
+    mv a2, s1                       # Move index to third argument of CheckKernelPixel
+
+    divu t0, s1, s3                 # Division of counter by KERNEL_LENGHT
+
+    li t1, 0                        # Load value 0 to t1
+    beq t0, t1, VerifyFirstLine     # Check if in First line case
+
+    addi t1, t1, 1                  # Increment t1 by 1
+    beq t0, t1, VerifySecondLine    # Check if in Second line case
+
+    addi t1, t1, 1                  # Increment t1 by 1
+    beq t0, t1, VerifyThirdLine     # Check if in Third line case
+
+    j GetKernelEnd2                 # Goes to end if is not any of the other cases
+    
+VerifyFirstLine:
+    sub s5, s5, s4                  # (px -1 + (i % KERNEL_LENGHT) - PIXELS_LENGHT)
+    sub a1, a1, s4                  # (-1 - PIXELS_LENGHT) Second argument of CheckKernelPixel
+
+    jal CheckKernelPixel            # Checks if pixel is valid
+
+    j GetKernelEnd2                 # Passes by all the other cases
+
+VerifySecondLine:   
+    jal CheckKernelPixel            # Checks if pixel is valid
+
+    j GetKernelEnd2                 # Passes by all the other cases
+
+VerifyThirdLine:
+    add s5, s5, s4                  # (px -1 + (i % KERNEL_LENGHT) + PIXELS_LENGHT)
+    add a1, a1, s4                  # (-1 + PIXELS_LENGHT) Second argument of CheckKernelPixel
+
+    jal CheckKernelPixel            # Checks if pixel is valid
+
+GetKernelEnd2:
+    addi s0, s0, 9                  # Goes to first index of valid 
+    add s0, s0, s1                  # Goes to the index (s1) of valid
+    sb a0, 0(s0)                    # Stores the return argument of CheckKernelPixel in index of valid
+    sub s0, s0, s1                  # Goes back to the first index of valid
+    addi s0, s0, -9                 # Goes back to start of kernel
+    
+    beqz a0, GetKernelElse1         # Verify if pixel is valid
+
+    add s6, s6, s5                  # Goes to pixel offset in original pixels
+    lbu t2, 0(s6)                   # Gets the byte of the original pixel in the pixel offset (s5)
+    sub s6, s6, s5                  # Goes back to first pixel in original pixels
+
+    add s0, s0, s1                  # Goes to index of kernel pixels
+    sb t2, 0(s6)                    # Stores the original pixel in kernel pixel
+    sub s0, s0, s1                  # Goes back to start of kernel
+
+    addi s0, s0, 30                 # Goes to Valid Amount Address
+    lw t2, 0(s0)                    # Loads the valid amount
+    addi t2, t2, 1                  # Encreases the valid amount by 1
+    sw t2, 0(s0)                    # Stores the valid amount back to kernel
+    addi s0, s0, -30                # Goes back to start of kernel
+
+    j GetKernelEnd3                 # Jump to GetKernelEnd3
+
+GetKernelElse1: 
+    li t2, 0                        # Load value 0 to t2
+
+    add s0, s0, s1                 # Goes to index of kernel pixels
+    sb t2, 0(s0)                    # Stores the value of kernel pixels in the index (s1) to 0
+    sub s0, s0, s1                  # Goes back to start of kernel
+
+GetKernelEnd3:
+    addi s1, s1, 1                  # Increments s1 by 1
+
+    j GetKernelLoop1                # Continues the Loop 1
+
+GetKernelEndLoop1:
+    li s1, 0                        # Loads the value 0 into s1
+    li t2, 0                        # Loads the value 0 into t2
+
+GetKernelLoop2:
+    bge s1, s2, GetKernelEndLoop2   # Loop Condition
+
+    addi s0, s0, 9                  # Goes to first index of valid
+    add s0, s0, s1                 # Goes to index (s1) of valid
+    lbu t3, 0(s0)                   # Loads the valid value
+    sub s0, s0, s1                  # Goes back to the first index of valid
+    addi s0, s0, -9                 # Goes back to the start of kernel
+
+    beqz t3, GetKernelElse2         # Check if is not valid
+
+    add s0, s0, s1                  # Goes to index of kernel pixels
+    lbu t3, 0(s0)                   # Load byte from kernel pixels in index (s1)
+    sub s0, s0, s1                  # Goes back to start of kernel
+
+    addi s0, s0, 18                 # Goes to first index of valid kernel pixels
+    add s0, s0, t2                  # Goes to the index (t2) of valid kernel pixels
+    sb t3, 0(s0)                    # Stores the kernel pixels in index (s1) to valid kernel pixels in index (t2)
+    sub s0, s0, t2                  # Goes back to the first index of valid kernel pixels
+    addi s0, s0, -18                # Goes back to the start of kernel 
+
+    addi t2, t2, 1                  # Increments the counter by 1
+
+GetKernelElse2:
+    addi s1, s1, 1                  # Increments s1 by 1
+
+    j GetKernelLoop2                # Jump to GetKernelLoop2
+
+GetKernelEndLoop2:  
+    mv a0, s0                       # Moves the kernel to a0
+
+    lw s7, 32(sp)                   # Loads s7 out of stack pointer
+    lw s6, 28(sp)                   # Loads s6 out of stack pointer
+    lw s5, 24(sp)                   # Loads s5 out of stack pointer
+    lw s4, 20(sp)                   # Loads s4 out of stack pointer
+    lw s3, 16(sp)                   # Loads s3 out of stack pointer
+    lw s2, 12(sp)                   # Loads s2 out of stack pointer
+    lw s1, 8(sp)                    # Loads s1 out of stack pointer
+    lw s0, 4(sp)                    # Loads s0 out of stack pointer
+    lw ra, 0(sp)                    # Loads ra out of stack pointer
+    addi sp, sp, 36                 # Frees 36 bytes allocated in stack pointer
+
+    ret                             # Returns to sub-rutine
+
+
+################################################################
+# Function:     CheckKernelPixel
+# Description:  Return 1 if the Kernel Pixel is normal, returns 0 if it doesnt
+# Arguments:    
+#       a0 - kernel pixel
+#       a1 - offset
+#       a2 - index
+# Returns:
+#       a0 - is valid
+################################################################
+CheckKernelPixel:
+
+    add t0, a0, a1                      # (px + offset)
+
+    la t1, KERNEL_LENGHT                # Load KERNEL_LENGHT to t1
+    lw t1, 0(t1)
+    
+    remu t1, a2, t1                     # (index % KERNEL_LENGHT)
+
+    la t2, PIXELS_AMOUNT 
+    lw t2, 0(t2)               # Load PIXELS_AMOUNT to t2
+    
+    la t3, PIXELS_LENGHT
+    lw t3, 0(t3)              # Load PIXELS_LENGHT to t3
+
+    add t4, t0, t1                      # (px + offset + (index % KERNEL_LENGHT))
+
+    blt t4, zero, CheckKernelPixelIf    # Check if t4 is less than 0
+    bge t4, t2, CheckKernelPixelIf      # Check if t4 is greater or equal than t2
+
+    addi t0, t0, 1                      # (px + offset + 1)
+    divu t0, t0, t3                     # (px + offset + 1) / PIXELS_LENGHT
+    divu t4, t4, t3                     # (px + offset + (index % KERNEL_LENGHT)) / PIXELS_LENGHT
+
+    bne t0, t4, CheckKernelPixelIf      # Goes to CheckKernelPixelIf if t0 is not equal than t4
+
+    j CheckKernelPixelElse              # Passes the if case
+    
+CheckKernelPixelIf:
+    li a0, 0                            # Load return argument with value 0
+
+    ret                                 # Return to sub-rutine
+
+CheckKernelPixelElse:
+    li a0, 1                            # Load return argument with value 1
+
+    ret                                 # Returns to sub-rutine
+
+
+################################################################
+# Function:     SortKernel
+# Description:  Sorts the kernel in descent order
+# Arguments:    
+#       a0 - kernel
+# Returns:
+#       a0 - array with sorted kernel
+################################################################
+SortKernel:
+    addi sp, sp, -16                # Memory Allocation of 16 bytes  
+    sw ra, 0(sp)                    # Store ra in stack pointer
+    sw s0, 4(sp)                    # Store s0 in stack pointer
+    sw s1, 8(sp)                    # Store s1 in stack pointer
+    sw s2, 12(sp)                   # Store s2 in stack pointer
+    
+    li s1, 0                        # Load s1 with value 0
+
+    addi a0, a0, 30                 # Goes to valid amount in kernel
+    lw s0, 0(sp)                    # Loads the valid amount into s0
+    addi a0, a0, -30                # Goes back to start of kernel
+
+    sub sp, sp, s0                  # Allocate memory for sorted kernel
+    
+    addi a0, a0, 18                 # Goes to first index of valid kernel pixels
+    mv s2, a0                       # Moves the address of valid kernel pixels into s2
+    
+SortKernelLoop1:
+    bge s1, s0, SortKernelLoopEnd1  # Loop condition
+    
+    mv a0, s2                       # Moves valid kernel pixels to GetMax first argument
+    addi a1, s0, -1                 # Moves (kernel->validAmount - 1) to GetMax second argument 
+
+    jal GetMax                      # Calls GetMax
+
+    addi sp, sp, 16                 # Goes to first index of sorted kernel in stack pointer
+    add sp, sp, s1                  # Goes to index of sorted kernel in stack pointer
+    sw a0, 0(sp)                    # Stores return argument of GetMax in index of sorted kernel in stack pointer
+
+    li t0, 0                        # Loads second counter to 0
+
+SortKernelLoop2:
+    bge t0, s0, SortKernelLoopEnd2  # Loop condition
+
+    add s2, s2, t0                  # Goes to (t2) index of valid kernel pixels
+
+    bne sp, s2, SortKernelElse      # Verify if (sortedPixels[j] != kernel->validKernelPixels[k])
+    
+    li t1, 0                        # Load value 0 to t1
+
+    sb t1, 0(s2)                    # Stores t1 into (t2) index of valid kernel pixels
+
+    j SortKernelLoopEnd2            # Jumps to SortKernelLoopEnd2
+    
+SortKernelElse:
+    addi t0, t0, 1                  # Increments counter by 1
+
+    j SortKernelLoop2               # Jumps to SortKernelLoop2
+
+SortKernelLoopEnd2:
+    sub sp, sp, s1                  # Goes back to the first index of sorted kernel in stack pointer
+
+    addi s1, s1, 1                  # Increments counter by 1
+
+    j SortKernelLoopEnd1            # Jumps to SortKernelLoopEnd1
+
+SortKernelLoopEnd1:
+    mv a0, sp                       # Moves sp to a0
+    addi sp, sp, -16                # Goes back to start of stack pointer in this function
+
+    lw s2, 12(sp)                   # Loads s2 out of stack pointer
+    lw s1, 8(sp)                    # Loads s1 out of stack pointer
+    lw s0, 4(sp)                    # Loads s0 out of stack pointer
+    lw ra, 0(sp)                    # Loads ra out of stack pointer
+    addi sp, sp, 16                 # Frees 16 bytes allocated of stack pointer
+
+    ret                             # Returns to sub-rutine
+
+
+################################################################
+# Function:     GetMax
+# Description:  Sorts the kernel in descent order
+# Arguments:    
+#       a0 - array to sort
+#       a1 - index
+# Returns:
+#       a0 - max value
+################################################################
+GetMax:
+    addi sp, sp, -12            # Memory Allocation
+    sw ra, 0(sp)                # Stores ra into stack pointer
+    sw s0, 4(sp)                # Stores s0 into stack pointer
+    sw s1, 8(sp)                # Stores s1 into stack pointer
+
+    mv s0, a0                   # Moves a0 to s0
+    mv s1, a1                   # Moves a1 to s1
+
+    bnez a1, GetMaxElse1        # Checks termination case
+
+    add s0, s0, s1              # Goes to (s1) index of array to sort
+    lbu a0, 0(s0)               # Loads to return argument the value of (s1) index of to sort array
+    sub s0, s0, s1              # Goes back to first index of to sort array
+
+    ret                         # Returns to sub-rutine
+
+GetMaxElse1:
+    mv a0, s0                   # Moves s0 to first argument of GetMax 
+    addi s1, s1, -1             # 
+    mv a1, s1                   # Moves s1 t0 second argument of GetMax
+
+    jal GetMax                  # Calls Recursive GetMax
+
+    mv t0, a0                   # Moves the return of GetMax to t0
+
+    add s0, s0, s1              # Goes to (s1) index of array to sort
+    lbu t1, 0(s0)               # Loads to return argument the value of (s1) index of to sort array
+    sub s0, s0, s1              # Goes back to first index of to sort array
+
+    bge t1, t0, GetMaxElse2     # Return if verification
+
+    mv a0, t0                   # Moves prevmax to a0
+
+    j GetMaxEnd                 # Jumps to GetMaxEnd
+
+GetMaxElse2:
+    mv a0, t1                   # Moves array[index] to a0
+
+GetMaxEnd:
+    lw s1, 8(sp)                # Loads s1 out of stack pointer
+    lw s0, 4(sp)                # Loads s0 out of stack pointer
+    lw ra, 0(sp)                # Loads ra out of stack pointer
+    addi sp, sp, 12             # Frees 12 bytes of stack pointer
+
+    ret                         # Returns to sub-rutine
+
+
+main:
+    la a0, ORIGINAL_PATH
+    la a1, COPY_PATH
+    li a2, 2
+
+    jal CreateImageFiltered
+
+    

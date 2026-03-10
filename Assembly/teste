@@ -1,0 +1,16 @@
+.globl main
+.data
+
+string:.string "teste \nteste"
+
+
+.text
+
+main:
+
+la a0, string
+li a7, 4
+ecall
+
+li a7, 5
+ecall
